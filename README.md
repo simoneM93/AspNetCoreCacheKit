@@ -21,7 +21,8 @@ A lightweight caching library for ASP.NET Core featuring **group-based keys**, p
 - ⚡ **`GetOrCreate` and `GetOrCreateAsync`** — read-through pattern out of the box
 - 🛡️ **Stampede-safe** — concurrent misses on the same key are serialized, so the factory runs once instead of once per caller
 - ⏱️ **Per-group and per-entry duration** — fine-grained expiration control
-- 🗑️ **`Delete`** — remove a single entry by key or group + key
+- 🗑️ **`Delete` and `DeleteGroup`** — remove a single entry or a whole group
+- 🔍 **`TryGet`** — read an entry without creating it
 - ✅ **Configuration validation** with DataAnnotations
 - 📐 **Nullable reference types** and **generic type-safe `Set<T>`** support
 - 🎛️ **`appsettings.json`** configuration with sensible defaults
@@ -155,11 +156,19 @@ var token = await _cache.GetOrCreateAsync(
 var config = await _cache.GetOrCreateAsync("app:config", _ => LoadConfigAsync(), cancellationToken: ct);
 ```
 
+> **Notes**
+> - `cancellationToken` also cancels the wait for another caller that is populating the same key, but not a running factory: pass the token to the work inside it.
+> - `null` results are cached too. In the Quick Start example, a user that does not exist keeps returning 404 until the entry expires; call `Delete` when you create it.
+> - A factory may request its own key, but two factories that request *each other's* keys can deadlock.
+
 ### `GetOrCreate` — sync read-through
 
 ```csharp
 // Uses GroupDurations["countries"] = 1440 min from appsettings
-var countries = _cache.GetOrCreate("countries", () => LoadCountries());
+var countries = _cache.GetOrCreate("countries", "all", () => LoadCountries());
+
+// No group: "countries" is the key here, so the global DurationMinutes applies
+var sameName = _cache.GetOrCreate("countries", () => LoadCountries());
 
 // Explicit override
 var result = _cache.GetOrCreate("countries", "IT", () => LoadItaly(), TimeSpan.FromHours(2));
@@ -170,14 +179,33 @@ var result = _cache.GetOrCreate("countries", "IT", () => LoadItaly(), TimeSpan.F
 ```csharp
 _cache.Set("users", "42", user);                                   // group duration or global
 _cache.Set("users", "42", user, TimeSpan.FromMinutes(10));         // explicit override
+_cache.Set("greeting", "hello", duration: TimeSpan.FromMinutes(5)); // string value, no group
 ```
 
-### `Delete` — remove an entry
+> **Warning:** when the value is a `string` and there is no group, always write `duration:`.
+> `Set("greeting", "hello", TimeSpan.FromMinutes(5))` compiles, but means group `greeting`,
+> key `hello` and stores the `TimeSpan`.
+
+### `TryGet` — read without creating
+
+```csharp
+if (_cache.TryGet<User>("users", "42", out var cachedUser))
+{
+    // found (cachedUser is null only if null was cached)
+}
+```
+
+### `Delete` and `DeleteGroup` — remove entries
 
 ```csharp
 _cache.Delete("users", "42");
 _cache.Delete("app:config");
+_cache.DeleteGroup("users");   // every entry in the group
 ```
+
+> **Notes**
+> - Neither method stops a factory that is already running: its value is stored when it completes.
+> - `DeleteGroup` scans all cached keys, and requires the registered `IMemoryCache` to be the standard `MemoryCache`.
 
 ---
 
@@ -188,6 +216,7 @@ _cache.Delete("app:config");
 | `IsEnabled` | `bool` | `true` | Enables or disables caching entirely. When `false`, factories are always invoked. |
 | `DurationMinutes` | `int` | `60` | Global default cache duration in **minutes**. |
 | `GroupDurations` | `Dictionary<string, int>` | `{}` | Per-group durations in **minutes**. Key = group name, Value = duration in minutes. |
+| `DefaultEntrySize` | `long?` | `null` | Size assigned to every entry. Needed only if your `IMemoryCache` has a `SizeLimit`, which otherwise makes writes throw. Async factories can override it with `entry.Size`. |
 
 Setting `IsEnabled: false` is useful in development or testing environments where you want to bypass the cache without changing code.
 
