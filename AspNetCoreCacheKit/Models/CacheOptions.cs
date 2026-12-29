@@ -22,9 +22,15 @@ namespace AspNetCoreCacheKit.Models
         /// <summary>Per-group cache durations in minutes. Key = group name, value = duration in minutes.</summary>
         public Dictionary<string, int> GroupDurations { get; set; } = [];
 
+        /// <summary>
+        /// Size assigned to every entry, needed only when the underlying <c>IMemoryCache</c> has a <c>SizeLimit</c>.
+        /// <c>null</c> (default) assigns no size. An async factory can override it through <c>ICacheEntry.Size</c>.
+        /// </summary>
+        public long? DefaultEntrySize { get; set; }
+
         internal TimeSpan? GetGroupDuration(string groupKey)
         {
-            if (string.IsNullOrEmpty(groupKey))
+            if (string.IsNullOrEmpty(groupKey) || GroupDurations is null)
                 return null;
 
             return GroupDurations.TryGetValue(groupKey, out var minutes)

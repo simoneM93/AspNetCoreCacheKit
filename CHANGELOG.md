@@ -11,6 +11,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [4.1.0] - 2026-12-29
+
+### Added
+- `ICacheService.DeleteGroup(groupKey)` — removes every entry of a group
+- `ICacheService.TryGet<T>` — reads an entry without creating it, with and without group
+- `CacheOptions.DefaultEntrySize` — entry size for an `IMemoryCache` configured with a `SizeLimit`
+- Symbols package (`.snupkg`) and SourceLink
+
+The new interface members have default implementations that throw `NotSupportedException`, so existing `ICacheService` implementations keep working.
+
+### Fixed
+- Memory leak: per-key locks were never removed, so memory grew with the number of distinct keys
+- Deadlock when a `GetOrCreateAsync` factory requested its own key
+- Concurrent misses mixing `GetOrCreate` and `GetOrCreateAsync` on the same key ran the factory twice. A `GetOrCreate` call made under a `SynchronizationContext` (e.g. Blazor Server) still does not wait for an async caller, to avoid deadlocks
+- `GroupDurations` set to `null` now fails validation with a clear message instead of a `NullReferenceException`
+- Documentation: `cancellationToken` behavior, `GetOrCreate` group example, `Set` with `string` values, caching of `null` results
+
+### Changed
+- `Microsoft.Extensions.*` dependencies updated from 10.0.5 to 10.0.16
+- CI runs the tests on every pull request and before publishing, and the package is validated against the 4.0.0 public API
+
+---
+
 ## [4.0.0] - 2026-07-31
 
 ### Fixed
@@ -108,7 +131,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - MIT license
 
 ---
-[Unreleased]: https://github.com/simoneM93/AspNetCoreCacheKit/compare/v4.0.0...HEAD
+[Unreleased]: https://github.com/simoneM93/AspNetCoreCacheKit/compare/v4.1.0...HEAD
+[4.1.0]: https://github.com/simoneM93/AspNetCoreCacheKit/compare/v4.0.0...v4.1.0
 [4.0.0]: https://github.com/simoneM93/AspNetCoreCacheKit/compare/v3.0.0...v4.0.0
 [3.0.0]: https://github.com/simoneM93/AspNetCoreCacheKit/compare/v2.0.0...v3.0.0
 [2.0.0]: https://github.com/simoneM93/AspNetCoreCacheKit/compare/v1.0.0...v2.0.0

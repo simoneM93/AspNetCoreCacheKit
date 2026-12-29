@@ -59,8 +59,14 @@ namespace AspNetCoreCacheKit.Extensions
                     options => options.DurationMinutes > 0,
                     "DurationMinutes must be greater than zero.")
                 .Validate(
-                    options => options.GroupDurations.Values.All(v => v > 0),
+                    options => options.GroupDurations is not null,
+                    "GroupDurations must not be null.")
+                .Validate(
+                    options => options.GroupDurations is null || options.GroupDurations.Values.All(v => v > 0),
                     "All GroupDurations values must be greater than zero.")
+                .Validate(
+                    options => options.DefaultEntrySize is null or >= 0,
+                    "DefaultEntrySize must not be negative.")
                 .ValidateOnStart();
 
             services.AddSingleton<ICacheService, CacheService>();
